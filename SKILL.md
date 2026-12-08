@@ -1,6 +1,6 @@
 ---
 name: panel-review
-version: 1.1.0
+version: 1.2.0
 description: "三角色对抗式方案/需求评审：1 支持(Advocate) + 1 反对(Critic) + 1 中立兼裁定(Judge)，两轮辩论 + 独立复核 + 硬门禁，按需拉起法务 reviewer。评审对象是需求条目或实施方案，不是代码 diff。Use when the user asks to review a plan, proposal, requirement breakdown, design doc or architecture decision from opposing perspectives, wants 支持/反对/中立 three-agent review, devil's advocate panel, or says panel-review / 三角色评审 / 对抗评审 / 方案评审 / 需求评审. Runs as an Orca multi-agent job with three isolated worktrees. Never writes product code and never starts implementation."
 ---
 
@@ -13,7 +13,7 @@ description: "三角色对抗式方案/需求评审：1 支持(Advocate) + 1 反
 ## 0. 三条不可越界
 
 1. **代理不拍板。** agent 只出 verdict 与证据；最终 GO/NO-GO 由 coordinator 用 `orca orchestration gate-create` 落成硬门禁，必须用户本人确认。
-2. **不复用身份。** 支持/反对/中立必须是**三个全新 agent context**，同一个 agent（claude）用三个不同档位 `--model opus` / `sonnet` / `haiku`。这三个档位在 Orca 里是**别名**，实际指向不同的 provider 模型（本机实测：`opus`→kimi-k2.7-code，`sonnet`→deepseek-v4.1-flash，`haiku`→glm-5.3-flash），因此仍是不同模型家族、能规避共有盲区。每次评审前用 `orca agent models --agent claude` 复核当前映射（别名指向可能被用户改）；若三个档位实际指向同一模型，必须在报告里显式声明共有盲区限制。只有确实无法起三个独立 context 时，才降级为单 context，并同样声明。
+2. **不复用身份。** 支持/反对/中立必须是**三个全新 agent context**，同一个 agent（claude）用三个不同档位 `--model opus` / `sonnet` / `haiku`。**关键认知：agent 名统一叫 `claude` 只是 Orca 的调用入口，不代表底下是 Anthropic Claude 模型。** 档位是别名，实际指向不同 provider 模型（本机 2026-12-08 实测：`opus`→kimi-k2.7-code、`sonnet`→deepseek-v4.1-flash、`haiku`→mimo-v2.6-flash；另有 `fable`→glm-5.3-flash 可作法务第四档）。这四个档位落在 **kimi / deepseek / mimo / glm 四个不同厂商家族**，因此三角色评审**完全成立**，不要因为"都叫 claude / 档位叫 opus-sonnet-haiku"就误判成同一模型、不能对抗。每次评审前用 `orca agent models --agent claude` 复核当前映射（别名指向可能被用户改）：只要三个档位落在**不同模型家族**即可开评，不要求模型名叫 Claude；若三个档位实际指向同一模型，必须在报告里显式声明共有盲区限制。只有确实无法起三个独立 context 时，才降级为单 context，并同样声明。
 3. **不以人数或一致当证据。** 三个 agent 观点一致只是信号，不是证据；不投票、不按文档篇幅或模型名气取胜。决定性主张必须能在原始来源被读到。
 
 ---
@@ -39,7 +39,10 @@ description: "三角色对抗式方案/需求评审：1 支持(Advocate) + 1 反
 orca skills get orchestration --full
 
 # 2) 复核三个档位当前指向的 provider 模型（档位名是别名，映射可能被用户改）
-orca agent models --agent claude        # 确认 opus/sonnet/haiku 指向不同模型家族；相同则报告声明盲区
+orca agent models --agent claude        # 读入类似：opus→kimi-k2.7-code / sonnet→deepseek-v4.1-flash /
+                                        #          haiku→mimo-v2.6-flash / fable→glm-5.3-flash
+                                        # 判据：三个档位落在不同厂商家族即可开评（不要求模型名叫 Claude）
+                                        # 若三档指向同一模型，报告声明共有盲区
 # 3) 确认 Experimental 已开启：Settings → Experimental → Orchestration
 # 4) 确认工作区无未提交改动干扰（记录 commit 与 dirty 状态到评审包）
 ```
@@ -113,7 +116,8 @@ orca orchestration task-create --spec "<证据包 + critic brief>"   --task-titl
 orca orchestration task-create --spec "<证据包 + judge brief>"    --task-title judge    --json
 
 # 档位是 claude agent 的合法 --model 值（已用 `orca agent models --agent claude` 验证）
-# 每次评审前复核映射；若 opus/sonnet/haiku 实际指向同一模型，须在报告声明共有盲区
+# agent 名统一叫 claude 只是入口，底下实际是 kimi/deepseek/mimo 三家不同模型，三角色对抗成立
+# 每次评审前复核映射：三档落在不同家族即可开评；若指向同一模型，须在报告声明共有盲区
 orca orchestration worker-start --task <advocateTaskId> --worktree new-child --name advocate --agent claude --model opus   --json
 orca orchestration worker-start --task <criticTaskId>   --worktree new-child --name critic   --agent claude --model sonnet --json
 orca orchestration worker-start --task <judgeTaskId>    --worktree new-child --name judge    --agent claude --model haiku  --json
@@ -254,6 +258,8 @@ verdict 必须是且只能是三选一：`PROCEED` / `CONDITIONAL` / `BLOCK`。
 
 **不常驻。** 命中任一触发条件才拉起第 4 个 worker（独立 worktree、独立 context，档位与前三方错开）：
 
+> 法务第四档建议用 `fable`（本机实测→glm-5.3-flash），与前三档 kimi/deepseek/mimo 错开。若实测 `fable` 与某档同模型，换用其它空闲档位并声明。
+
 | 触发条件 | 是否拉起 |
 |---|---|
 | 涉及 ToC 外部用户数据、个人信息处理 | ✅ |
@@ -382,7 +388,7 @@ gate_id / question / options / 用户决定 / 时间
 | `adversarial-debate`（ameistad/agent-skills） | 两轮辩论（开陈 + 反驳）；反驳必须在原 context 继续；强制逐字承认对方最强一点；Jeff 六段式裁决；用户偏好记录但裁定时要屏蔽 |
 | `architecture-consilium`（codealive-ai/pragmatic-orchestration） | 一致只是信号不是证据、不投票；共同前提与失败路径审查；独立 checker 逐条给处理结果；四态 status；逐字冻结请求；READY_FOR_IMPLEMENTATION 不等于授权实现 |
 
-Orca 编排底座：`orchestration` skill（Experimental，需 Settings → Experimental 开启）。三个 worker 用**同一个 agent（claude）的三个不同档位** `--model opus/sonnet/haiku`。档位是别名，Orca 会把它们映射到实际的 provider 模型（本机实测为 kimi-k2.7-code / deepseek-v4.1-flash / glm-5.3-flash，三个不同家族，因此能规避共有盲区）。映射由用户配置、可能变化，每次评审前用 `orca agent models --agent claude` 复核；若三档指向同一模型，报告必须声明共有盲区限制。
+Orca 编排底座：`orchestration` skill（Experimental，需 Settings → Experimental 开启）。三个 worker 用**同一个 agent（claude）的三个不同档位** `--model opus/sonnet/haiku`。**agent 名统一叫 `claude` 只是 Orca 的调用入口，不代表底层是 Claude 模型**；档位是别名，Orca 映射到实际的 provider 模型（本机 2026-12-08 实测 `opus`→kimi-k2.7-code / `sonnet`→deepseek-v4.1-flash / `haiku`→mimo-v2.6-flash / `fable`→glm-5.3-flash，分属四个厂商家族）。因此三角色评审成立，判据是"三档落在不同家族"，不是"模型名叫 Claude"。映射由用户配置、可能变化，每次评审前用 `orca agent models --agent claude` 复核；若三档指向同一模型，报告必须声明共有盲区限制。
 
 ---
 
@@ -392,3 +398,4 @@ Orca 编排底座：`orchestration` skill（Experimental，需 Settings → Expe
 |---|---|---|---|
 | v1.0 | — | 初版：三角色（支持/反对/中立）+ 两轮辩论 + Judge 独立复核 + gate 硬门禁；三 worker 用不同 `--agent`（claude/codex/gemini）规避共有盲区 | 合并 triumvirate / adversarial-debate / architecture-consilium 三套机制 |
 | v1.1 | 2026-12-06 | 三 worker 改为同一 agent（claude）的三个 `--model` 档位 opus/sonnet/haiku；启动检查新增 `orca agent models --agent claude` 复核档位映射；法务 worker 改为独立 context 且档位错开；独立性检查与硬规则同步更新；补版本记录 | 用户要求统一用 claude 档位；Orca CLI 指南（`orca skills get orchestration --full` / `worker-start --help` / `agent models`）实测验证档位合法且映射到三个不同模型家族 |
+| v1.2 | 2026-12-08 | 修正实测映射：haiku→mimo-v2.6-flash（旧记录误写 glm）、fable→glm-5.3-flash 作法务第四档；明确写死"claude 只是调用入口名、底下是 kimi/deepseek/mimo/glm 四家模型，三角色评审成立"，判据改为"三档落在不同家族"而非"模型名叫 Claude" | 用户指出文心雕龙里虽都叫 claude 但无一是 Claude 模型；`orca agent models --agent claude` 实测复核 |

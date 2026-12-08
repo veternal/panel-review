@@ -1,5 +1,16 @@
 # 变更历史
 
+## v1.2 (2026-12-08)
+
+**修正映射 + 讲清"claude 只是入口名，底下四家模型"**
+
+- 实测更正档位映射：`opus`→kimi-k2.7-code、`sonnet`→deepseek-v4.1-flash、`haiku`→mimo-v2.6-flash（旧记录误写为 glm-5.3-flash）、`fable`→glm-5.3-flash。
+- 法务第四档建议用 `fable`，与前三家错开。
+- 明确写死：agent 名统一叫 `claude` 只是 Orca 的调用入口，**不代表底层是 Anthropic Claude 模型**；三角色评审的判据是"三档落在不同模型家族"，不要求模型名叫 Claude。
+- 启动检查、编排命令注释、§10 能力来源、SKILL.md 版本表同步更正。
+
+**依据**：用户指出文心雕龙里虽都叫 claude 但无一是 Claude 模型，实际是 deepseek/glm/kimi/mimo；`orca agent models --agent claude` 实测复核确认四个档位分属四个厂商家族，三角色对抗评审成立。
+
 ## v1.1 (2026-12-06)
 
 **三模型家族 → 同一 agent 的不同档位**

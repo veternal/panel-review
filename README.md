@@ -4,7 +4,7 @@
 
 评的是**计划**，不是代码 diff。不写产品代码，不启动实现。
 
-- 当前版本：**1.1.0**
+- 当前版本：**1.2.0**
 - 变更历史：[CHANGELOG.md](CHANGELOG.md)
 - 上游可接 `requirements-design`（需求细化）；下游接实现环节，由 gate 控制放行
 
@@ -15,9 +15,18 @@
 | Advocate 支持方 | 为方案辩护，但诚实；提前反驳可预见的批评 | `--agent claude --model opus` |
 | Critic 反对方 | 建设性找弱点；每条批评必须配一个缓解方案 | `--agent claude --model sonnet` |
 | Judge 中立兼裁定 | 不下场辩论；审查共同前提、逐条处理反对意见、给裁决 | `--agent claude --model haiku` |
-| Legal 法务（按需） | 数据合规、出境、IP 披露边界 | 独立 context，档位与前三方错开 |
+| Legal 法务（按需） | 数据合规、出境、IP 披露边界 | 独立 context，`--model fable`（建议） |
 
-三个 worker 各占一个独立 worktree、三个全新 agent context。档位 `opus/sonnet/haiku` 在 Orca 里是别名，指向不同 provider 模型，因此仍是不同模型家族，能规避同模型共有盲区。别名映射由用户配置、可能变化——每次评审前用 `orca agent models --agent claude` 复核。
+三个 worker 各占一个独立 worktree、三个全新 agent context。**agent 名统一叫 `claude` 只是 Orca 的调用入口，不代表底层是 Claude 模型**——档位 `opus/sonnet/haiku` 是别名，实际指向不同厂商的模型。本机实测映射：
+
+| 档位 | 实际模型 | 厂商家族 |
+|---|---|---|
+| `opus` | kimi-k2.7-code | Kimi |
+| `sonnet` | deepseek-v4.1-flash | DeepSeek |
+| `haiku` | mimo-v2.6-flash | MiMo |
+| `fable` | glm-5.3-flash | GLM（建议给法务） |
+
+**所以三角色评审完全成立**：判据是"三档落在不同模型家族"，不是"模型名叫 Claude"。别名映射由用户配置、可能变化——每次评审前用 `orca agent models --agent claude` 复核；若三档指向同一模型，报告须声明共有盲区。
 
 ## 安装
 
